@@ -59,7 +59,33 @@
 
 首封不是把 12 条必问全堆上，而是从 `supplier-interview` 清单里挑**最关键的 4 条 + 要视频**，先拿到回复。
 
-### 首封模板（EN / ES / PT，跟随 `{{language}}` 选用）
+### 首封 = 固定骨架 + 客制化层（两层都要有）
+
+每封首封都由两层拼成，缺一不可：
+
+- **固定骨架（每封都一样，由模板写死）**：保证合规、不跑偏、不编造。
+  - 主题行（产品 + purchase inquiry）
+  - 身份与目的：我们是买家，为 `{{destination}}` 采购冷冻 Omasum
+  - 4 条核心必问（omasum vs mixed / 原料来源 + 周屠宰 / 能否按标准加工 / 要视频）
+  - "本阶段不问最低价"声明
+  - 礼貌结尾 + `{{signature}}`
+- **客制化层（按这家公司的评估报告生成，插进骨架的指定槽位）**：让对方一眼看出"这不是群发"。
+  | 槽位 | 内容 | 取值 |
+  | --- | --- | --- |
+  | 语言/称呼 | 跟随 `{{language}}`、`{{contact_name}}` | 按国家映射 |
+  | `{{source_basis}}` | "我们怎么发现你" | 报告中性表述（如 SENACSA 名单）|
+  | `{{custom_hook}}` | **1–2 句针对这家公司的开场**：基于评估报告 B(Omasum 信号) / C(待开发潜力) / E(证据缺口)，点出"为什么找你 + 我们想确认的具体点" | 由 LLM 按报告生成 |
+  | 问题侧重 | 4 条必问按报告**缺口**微调措辞/顺序（如缺口在"是否自有屠宰"就强调那条）| 由 LLM 按报告挑选 |
+  | `{{product_local}}` | folhoso / librillo / book tripe | 跟随 `{{language}}` |
+
+**客制化硬约束**：`{{custom_hook}}` 与问题侧重**只能引用评估报告里的事实**（带 citations），报告里没有的交易/认证/规格/价格一律不写；报告信息不足时，`{{custom_hook}}` 退化为中性的发现渠道一句，**绝不编造**。
+
+`{{custom_hook}}` 示例（巴拉圭一家 SENACSA 名单上、有出口但 Omasum 未开发的 frigorífico，报告 C=待开发、E 缺口=未确认是否单独处理 folhoso）：
+
+> ES: "Vimos que ya exportan subproductos bovinos y nos interesa saber si procesan el librillo (omaso) por separado, ya que es justamente el producto que buscamos."
+> （我们看到你们已出口牛副产品，想确认是否单独处理 librillo——这正是我们要找的。）
+
+### 首封模板（固定骨架，EN / ES / PT 跟随 `{{language}}`，`{{custom_hook}}` 为客制化槽）
 
 **English（默认 / 其他语区）**
 
@@ -71,6 +97,8 @@ Dear {{contact_name|Sir/Madam}},
 We are a buyer sourcing frozen bovine omasum (book tripe / leaf tripe) for
 regular shipment to {{destination}}. We came across {{company_name}} as
 {{source_basis}} and would like to explore working together.
+
+{{custom_hook}}   ← per-company, 1–2 sentences grounded in the evaluation report
 
 To see if there is a fit, could you let us know:
 1. Do you handle bovine omasum specifically — separated from rumen and
@@ -100,6 +128,8 @@ Somos compradores de librillo bovino (omaso) congelado para envío regular a
 {{destination}}. Encontramos a {{company_name}} como {{source_basis}} y nos
 gustaría explorar una posible colaboración.
 
+{{custom_hook}}   ← por empresa, 1–2 frases basadas en el informe de evaluación
+
 Para evaluar si encaja, ¿podría indicarnos?:
 1. ¿Manejan específicamente librillo (omaso) bovino, separado del rumen y del
    panal (honeycomb), y no mondongo mezclado?
@@ -128,6 +158,8 @@ Somos compradores de folhoso bovino (omaso) congelado para envio regular a
 {{destination}}. Encontramos a {{company_name}} como {{source_basis}} e
 gostaríamos de explorar uma possível parceria.
 
+{{custom_hook}}   ← por empresa, 1–2 frases baseadas no relatório de avaliação
+
 Para avaliar se há encaixe, poderia nos informar:
 1. Vocês trabalham especificamente com folhoso (omaso) bovino, separado do
    rúmen e do favo (honeycomb), e não bucho misturado?
@@ -148,9 +180,11 @@ No aguardo do seu retorno.
 
 ### 首封护栏
 
+- **骨架不可删**：4 条核心必问、要视频、不报价声明属固定骨架，客制化层只能在指定槽位增改，不能替换或删掉骨架。
 - 首封不报价、不催预付款、第一句不提最低价（与入站回信策略一致）。
 - 邮箱低置信 → 草稿头部标注 `⚠ 邮箱来源: {{source}}，发送前请核对`。
-- `{{source_basis}}` 只能引用评估报告里的事实；报告里没有的，写成中性的"发现渠道"，不得编造交易/认证/规格。
+- `{{source_basis}}`、`{{custom_hook}}`、问题侧重**只能引用评估报告里的事实**（带 citations）；报告里没有的交易/认证/规格/价格一律不写，信息不足时退化为中性发现渠道，**绝不编造**。
+- `{{custom_hook}}` 控制在 1–2 句，避免喧宾夺主盖过必问。
 - 产出落 `data/email-threads.tsv`（`direction=outbound`、`draft_status=draft`）+ `reports/emails/`，**不自动发送**。
 
 ---

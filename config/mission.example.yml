@@ -93,6 +93,17 @@ quality_profile:
     - "含水"
     - "破损率"
 
+email:
+  inbound_dir: "inbound"          # 本地入站文件夹（.eml / .json），不发送
+  reply_language: "auto"          # auto = 跟随对方语言；或强制 English/Spanish/Portuguese/Chinese
+  signature: |
+    Best regards,
+    Sourcing Team
+  rules:
+    require_video_before_price: true   # 报价前先要当前货物视频
+    no_lowest_price_first_round: true  # 第一/二轮不催最低价
+    forbid_prepayment_first: true      # 命中"先打预付款"→ 标风险
+
 strategy:
   mature_sources_weight: 0.25
   semi_mature_sources_weight: 0.60

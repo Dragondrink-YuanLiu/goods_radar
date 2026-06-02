@@ -39,6 +39,7 @@ System layer:
 - `npm run score` - full Codex Agent-mode evaluation.
 - `npm run verify` - validate data and audit outputs.
 - `npm run weekly` - generate weekly report.
+- `npm run email -- --inbound inbound/` - triage supplier email replies and draft next-round responses (draft-only, never sends).
 
 ## Agent Rules
 

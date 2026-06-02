@@ -1,0 +1,16 @@
+[
+  {
+    "inbound_id": "samples/inbound/reply-001.eml",
+    "detected_language": "Portuguese",
+    "supplier_type": "加工商",
+    "claimed_omasum_level": "O3",
+    "extracted_quote": { "form": "Frozen Omasum", "weekly_volume": "5 MT" },
+    "mentioned_media": [],
+    "risk_flags": ["prepayment_pressure"],
+    "suggested_status": "要视频",
+    "suggested_evidence_level": "E3",
+    "draft_reply": "Ola Joao, obrigado pelo retorno. Antes de falar de preco, podemos ver um video atual do folhoso (lavado, salgado, embalado) e confirmar a separacao do rumen? Tambem precisamos saber o abate semanal. Sobre pagamento, trabalhamos contra evidencia e inspecao. Best regards, Sourcing Team",
+    "next_questions": ["Pode enviar video atual do produto?", "Qual o abate semanal de bovinos?"],
+    "rationale": "Email afirma folhoso separado do rumen mas exige pagamento adiantado antes de video."
+  }
+]

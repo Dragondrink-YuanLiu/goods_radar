@@ -8,6 +8,7 @@
     "collect": "node collect.mjs",
     "collect:routes": "node collect-routes.mjs",
     "doctor": "node doctor.mjs",
+    "email": "node email-agent.mjs",
     "import:bol": "node import-bol.mjs",
     "llm:evaluate": "node llm-evaluate.mjs",
     "scan": "node scan.mjs",

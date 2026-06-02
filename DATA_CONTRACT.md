@@ -21,10 +21,12 @@ These files contain sourcing facts, buyer preferences, field feedback, and gener
 | `data/llm-evaluations.tsv` | Codex assessment audit after Node guardrails |
 | `data/local-tasks.tsv` | Phone/video/field verification tasks |
 | `data/contacts.tsv` | Contacts and relationship source |
+| `data/email-threads.tsv` | Supplier email replies, extracted signals, and reply drafts (draft-only) |
 | `data/quotes.tsv` | Quotes, packaging, ports, payment terms |
 | `data/trials.tsv` | Trial shipment and repurchase history |
 | `data/scan-history.tsv` | Lead deduplication and import audit |
 | `reports/evaluations/*` | A-G Codex sourcing evaluation reports |
+| `reports/emails/*` | Supplier email triage reports and reply drafts |
 | `reports/weekly/*` | Weekly radar reports |
 | `samples/*` | Local examples or import fixtures |
 

@@ -1,6 +1,6 @@
 # 设计方案：供应商邮件回复 Agent（draft-only）
 
-> 状态：设计稿（未实现）。本期只产出"解析 + 抽取 + 起草回信"，**不自动发送**。
+> 状态：第 1 期已实现初稿（`lib/email-reply.mjs` / `modes/email-reply.md` / `email-agent.mjs` / `tests/email-reply.test.mjs`）。本期只产出"解析 + 抽取 + 起草回信"，**不自动发送、不改业务表**。
 > 入站来源：本地 `.eml` / `.json` 文件夹。
 > 本文遵循 `DATA_CONTRACT.md` 的层级约定与 `AGENTS.md` 的 Node↔LLM 协作范式。
 
@@ -200,12 +200,24 @@ npm run email -- --response-file resp.json     # 离线导入 LLM 返回（同 s
 
 ---
 
-## 11. 待办（实现时）
+## 11. 待办与进度
 
-- [ ] `lib/email-reply.mjs`：MIME 解析、公司匹配、`buildEmailReplyPrompt`、`constrainEmailAssessment`、落库
-- [ ] `modes/email-reply.md`：输出契约 + 硬规则 prompt
-- [ ] `email-agent.mjs`：CLI 入口（`--inbound`/`--file`/`--dry-run`/`--response-file`）
-- [ ] `config/mission.example.yml`：加 `email:` 段示例
-- [ ] `data/email-threads.tsv`：建表头
-- [ ] `tests/email-reply.test.mjs`：解析、护栏封顶 E1、风险扣分、status 校验
-- [ ] `DATA_CONTRACT.md` / `AGENTS.md` / `package.json`：登记新文件与命令
+第 1 期（已完成）：
+
+- [x] `lib/email-reply.mjs`：MIME/.eml + .json 解析、公司匹配、`buildEmailReplyPrompt`、`constrainEmailAssessment`、`applyEmailAssessments`
+- [x] `modes/email-reply.md`：输出契约 + 硬规则 prompt
+- [x] `email-agent.mjs`：CLI 入口（`--inbound`/`--file`/`--dry-run`/`--response-file`/`--skip-apply`）
+- [x] `config/mission.example.yml`：加 `email:` 段示例
+- [x] `data/email-threads.tsv`：建表头（仅追加、不覆盖）
+- [x] `tests/email-reply.test.mjs`：解析、公司匹配、护栏封顶 E1、风险扣分、status 校验、报告生成
+- [x] `DATA_CONTRACT.md` / `AGENTS.md` / `package.json`：登记新文件与命令
+- [x] `samples/inbound/reply-001.eml` + `samples/email-reply-response.json`：离线演示样例
+
+第 2 期（待做）：抽取结果增量写回 `contacts.tsv` / `quotes.tsv` / `evidence.tsv` / `companies.tsv`，接入周报。
+
+第 3 期（后置）：IMAP/Gmail 拉取 + 人工确认后发送。
+
+### 已知限制（初稿）
+
+- 关键词风险网（`RISK_RULES`）会误报：如"separado do rumen（与瘤胃分开）"会触发"混装风险"。LLM 返回的 `risk_flags` 为主，关键词为补充，最终由人工复核。
+- `.eml` 解析为最小 MIME：单段正文 + multipart 的首个 text/plain，未处理嵌套 multipart 与 RFC2047 编码标题。

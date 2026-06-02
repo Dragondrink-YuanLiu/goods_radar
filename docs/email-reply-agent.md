@@ -8,20 +8,150 @@
 
 ## 1. 定位
 
-这个 agent **不是自动群发工具**，而是**供应商回信的分流与下一轮回信起草器**。
+这个 agent **不是自动群发工具**，而是一个**双向的供应商邮件助手**，两条主线：
+
+- **出站（首封触达）**：读评估报告（`reports/evaluations/*` / `data/llm-evaluations.tsv` / `data/companies.tsv`）→ **自行抓取目标公司邮箱** → 按该公司的 O/E/D 等级与"已知/缺口"生成**首封询问邮件**草稿。
+- **入站（回信续问）**：读供应商回信 → 分流、抽取报价/产能/视频线索 → 起草下一轮回信。
 
 它要回答的核心问题不是"怎么自动回复客户"，而是：
 
-> 这封供应商回信里，对方是什么角色？是真 Omasum 还是 mixed tripe？透露了哪些报价/产能/视频线索？该把这家公司推进到哪个状态？下一轮该用对方语言问什么、要什么证据？
+> 这家被评估出的待开发货源，邮箱是什么？首封该用对方语言怎么写才能拿到回复和视频？
+> 对方回信里是真 Omasum 还是 mixed tripe？透露了哪些线索？该推进到哪个状态？下一轮问什么、要什么证据？
 
-对应蓝皮书模块 **7 供应商审问助手** 与 **8 证据与视频 QC** 的"回流"环节，把已有的 `supplier-interview` 询问清单从"第一轮发问"延伸到"读懂回信 + 起草续问"。
+对应蓝皮书模块 **7 供应商审问助手** 与 **8 证据与视频 QC**：把已有的 `supplier-interview` 询问清单从"线下第一轮发问"落地成"出站首封邮件 + 入站回信续问"。
 
-### 为什么只起草、不自动发
+### 为什么仍然只起草、不自动发
 
-两条硬约束决定了人工必须留在发送环节（CLAUDE.md §10、`modes/_shared.md`）：
+三条硬约束决定了人工必须留在发送环节（CLAUDE.md §10、`modes/_shared.md`）：
 
-1. **证据优先**：邮件纯文本不能升级证据等级。对方在邮件里说"有 omasum、能发越南"只是 claim，证据等级最高封顶 **E1**，必须等到视频/照片/单据才升级。
-2. **人机协同 + 对外不可逆**：发信是对外动作，不可撤回。AI 负责读懂、抽取、起草、给出评分增量；人负责按下发送。
+1. **证据优先**：邮件纯文本不能升级证据等级。对方说"有 omasum、能发越南"只是 claim，证据等级最高封顶 **E1**，必须等到视频/照片/单据才升级。**抓取到的邮箱本身也是低置信线索**（来源未必准），同样不升级证据，且发错地址不可逆。
+2. **人机协同 + 对外不可逆**：发信是对外动作，不可撤回。AI 负责抓邮箱、起草、抽取、给评分增量；人负责核对邮箱与内容后按下发送。
+3. **不做群发**：每封首封都按单家公司的评估报告**个性化生成**，不是同一模板群发。
+
+---
+
+## 1b. 出站首封邮件设计
+
+### 邮箱抓取来源与置信度（按优先级）
+
+| 优先级 | 来源 | 置信度 | 说明 |
+| --- | --- | --- | --- |
+| 1 | `data/contacts.tsv` 已有 `email` | 高 | 之前已联系/已核实，直接复用 |
+| 2 | `data/companies.tsv` 的 `official_registration` / 官方名单页 | 中 | SENACSA/SIF/INAC 等名单常带联系邮箱 |
+| 3 | 评估报告 `url_or_file` 指向的公司官网 | 中低 | 需抓取官网 `contact`/`info@` 页（出站网络动作，受环境网络策略约束）|
+| 4 | 公开目录 / 社媒页面 | 低 | 弱信号，标注待核实 |
+| 5 | 抓不到 | — | 转本地任务（`local-tasks.tsv`）让现场人员问邮箱/WhatsApp |
+
+护栏：抓到的邮箱写入 `contacts.tsv` 时 `trust_level` 标低、`relationship_source` 记来源；**首封草稿一律 draft，人核对邮箱后才发**。官网抓取是出站网络操作，作为后续一期接入，第一版可先用来源 1/2 + 人工补邮箱。
+
+### 首封邮件的个性化变量（全部来自评估报告，不编造）
+
+| 变量 | 取值来源 |
+| --- | --- |
+| `{{company_name}}` | `companies.tsv.normalized_company_name` |
+| `{{contact_name}}` | `contacts.tsv.contact_name`，无则用敬称 |
+| `{{country}}` | `companies.tsv.country` |
+| `{{language}}` | 按国家映射：Brazil→Portuguese；Paraguay/Uruguay/Argentina/Colombia→Spanish；其他→English |
+| `{{product_local}}` | PT=folhoso / ES=librillo(omaso) / EN=book tripe，跟随 `{{language}}` |
+| `{{source_basis}}` | 报告里"我们怎么发现这家"的中性表述，如"an export-listed frigorífico on the SENACSA list"——**只能引用报告已有事实** |
+| `{{destination}}` | `mission.yml.destinations`（Hai Phong / Hong Kong）|
+| `{{signature}}` | `mission.yml.email.signature` |
+
+首封不是把 12 条必问全堆上，而是从 `supplier-interview` 清单里挑**最关键的 4 条 + 要视频**，先拿到回复。
+
+### 首封模板（EN / ES / PT，跟随 `{{language}}` 选用）
+
+**English（默认 / 其他语区）**
+
+```
+Subject: Frozen bovine omasum (book tripe) — purchase inquiry
+
+Dear {{contact_name|Sir/Madam}},
+
+We are a buyer sourcing frozen bovine omasum (book tripe / leaf tripe) for
+regular shipment to {{destination}}. We came across {{company_name}} as
+{{source_basis}} and would like to explore working together.
+
+To see if there is a fit, could you let us know:
+1. Do you handle bovine omasum specifically — separated from rumen and
+   honeycomb tripe, not mixed tripe?
+2. Is the raw material from your own slaughter line or sourced elsewhere?
+   Roughly how many cattle per week?
+3. Can you clean, salt, pack and freeze to a buyer's specification?
+4. Could you send a short video or current photos of the product
+   (washing, salting, packing, cold storage)?
+
+We are not asking for your lowest price at this stage — we first want to
+understand the product and the source.
+
+Looking forward to your reply.
+
+{{signature}}
+```
+
+**Español（Paraguay / Uruguay / Argentina / Colombia）**
+
+```
+Asunto: Librillo bovino (omaso) congelado — consulta de compra
+
+Estimado/a {{contact_name|Señor/Señora}}:
+
+Somos compradores de librillo bovino (omaso) congelado para envío regular a
+{{destination}}. Encontramos a {{company_name}} como {{source_basis}} y nos
+gustaría explorar una posible colaboración.
+
+Para evaluar si encaja, ¿podría indicarnos?:
+1. ¿Manejan específicamente librillo (omaso) bovino, separado del rumen y del
+   panal (honeycomb), y no mondongo mezclado?
+2. ¿La materia prima proviene de su propia faena o de terceros?
+   ¿Aproximadamente cuántas reses por semana?
+3. ¿Pueden lavar, salar, empacar y congelar según el estándar del comprador?
+4. ¿Podrían enviarnos un video corto o fotos actuales del producto
+   (lavado, salado, empaque, cámara de frío)?
+
+En esta etapa no pedimos su precio más bajo: primero queremos entender el
+producto y el origen.
+
+Quedamos atentos a su respuesta.
+
+{{signature}}
+```
+
+**Português（Brazil）**
+
+```
+Assunto: Folhoso bovino (omaso) congelado — consulta de compra
+
+Prezado(a) {{contact_name|Senhor(a)}},
+
+Somos compradores de folhoso bovino (omaso) congelado para envio regular a
+{{destination}}. Encontramos a {{company_name}} como {{source_basis}} e
+gostaríamos de explorar uma possível parceria.
+
+Para avaliar se há encaixe, poderia nos informar:
+1. Vocês trabalham especificamente com folhoso (omaso) bovino, separado do
+   rúmen e do favo (honeycomb), e não bucho misturado?
+2. A matéria-prima vem do abate próprio ou de terceiros?
+   Aproximadamente quantas cabeças por semana?
+3. Vocês conseguem lavar, salgar, embalar e congelar conforme o padrão do
+   comprador?
+4. Poderiam enviar um vídeo curto ou fotos atuais do produto
+   (lavagem, salga, embalagem, câmara fria)?
+
+Nesta fase não pedimos o preço mais baixo: primeiro queremos entender o
+produto e a origem.
+
+No aguardo do seu retorno.
+
+{{signature}}
+```
+
+### 首封护栏
+
+- 首封不报价、不催预付款、第一句不提最低价（与入站回信策略一致）。
+- 邮箱低置信 → 草稿头部标注 `⚠ 邮箱来源: {{source}}，发送前请核对`。
+- `{{source_basis}}` 只能引用评估报告里的事实；报告里没有的，写成中性的"发现渠道"，不得编造交易/认证/规格。
+- 产出落 `data/email-threads.tsv`（`direction=outbound`、`draft_status=draft`）+ `reports/emails/`，**不自动发送**。
 
 ---
 
@@ -194,9 +324,10 @@ npm run email -- --response-file resp.json     # 离线导入 LLM 返回（同 s
 
 ## 10. MVP 切分
 
-1. **第 1 期（本期，本设计）**：解析 `.eml`/`.json` → 拼 prompt → JSON → 护栏 → 起草 + 落 `email-threads.tsv` + 报告。纯本地、零外部依赖。
-2. **第 2 期**：把抽取结果增量写回 `contacts.tsv` / `quotes.tsv` / `evidence.tsv` / `companies.tsv`，并接入 `weekly-report` 把"待回复/待确认草稿"纳入周报。
-3. **第 3 期（后置，单独评估）**：IMAP/Gmail 拉取 + "人工点确认后发送"。涉及凭据与对外动作，受环境网络策略约束，必须人工逐封点发，不在本期范围。
+1. **第 1 期（已实现）**：入站 `.eml`/`.json` → 拼 prompt → JSON → 护栏 → 起草回信 + 落 `email-threads.tsv` + 报告。纯本地、零外部依赖。
+2. **第 2 期（出站首封，本次新增定位）**：读评估报告 + `companies.tsv`/`contacts.tsv` → 取邮箱（来源 1/2，抓不到转本地任务）→ 按 §1b 模板生成首封草稿（`direction=outbound`）。仍 draft-only。
+3. **第 3 期**：抽取结果增量写回 `contacts.tsv` / `quotes.tsv` / `evidence.tsv` / `companies.tsv`，接入 `weekly-report`（待发首封 + 待回复 + 待确认草稿）。
+4. **第 4 期（后置，单独评估）**：官网邮箱抓取（出站网络）+ IMAP/Gmail 拉取 + "人工点确认后发送"。涉及凭据与对外动作，受环境网络策略约束，必须人工逐封点发。
 
 ---
 
@@ -213,9 +344,16 @@ npm run email -- --response-file resp.json     # 离线导入 LLM 返回（同 s
 - [x] `DATA_CONTRACT.md` / `AGENTS.md` / `package.json`：登记新文件与命令
 - [x] `samples/inbound/reply-001.eml` + `samples/email-reply-response.json`：离线演示样例
 
-第 2 期（待做）：抽取结果增量写回 `contacts.tsv` / `quotes.tsv` / `evidence.tsv` / `companies.tsv`，接入周报。
+第 2 期（出站首封，待做）：
 
-第 3 期（后置）：IMAP/Gmail 拉取 + 人工确认后发送。
+- [ ] `modes/email-outreach.md`：首封邮件 prompt（个性化变量 + §1b 模板 + 护栏）
+- [ ] `lib/email-reply.mjs` 扩展 `buildOutreachCases` / 邮箱来源解析 / 国家→语言映射
+- [ ] `email-agent.mjs` 加 `--outreach`（按 `source_id` / Top-N 评估报告生成首封草稿）
+- [ ] `data/email-threads.tsv` 增加 `direction=outbound` 行 + 邮箱来源/置信标注
+
+第 3 期（待做）：抽取结果增量写回 `contacts.tsv` / `quotes.tsv` / `evidence.tsv` / `companies.tsv`，接入周报。
+
+第 4 期（后置）：官网邮箱抓取 + IMAP/Gmail 拉取 + 人工确认后发送。
 
 ### 已知限制（初稿）
 
